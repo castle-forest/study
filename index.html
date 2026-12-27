@@ -208,7 +208,7 @@ function settings() {
   });
 }
 
-const load = src => new Promise((ok, ng) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => ng(src); document.head.append(s); });
+const load = src => new Promise((ok, ng) => { const s = document.createElement("script"); s.src = src + "?t=" + Date.now(); /* 古いキャッシュを使わない */ s.onload = ok; s.onerror = () => ng(src); document.head.append(s); });
 (async () => {
   try {
     await load("tests.js");
