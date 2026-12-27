@@ -28,7 +28,7 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px;ma
 .bar{grid-column:1/-1;height:7px;border-radius:4px;background:var(--line);display:flex;overflow:hidden;margin-top:4px}
 .bar i{background:var(--main)}.bar i+i{opacity:.4}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:12px 0}
-.q{font-size:1.18rem;font-weight:600;line-height:1.7}
+.q,li{white-space:pre-line}.say{margin-top:14px}.q{font-size:1.18rem;font-weight:600;line-height:1.7}
 .ans{font-size:1.3rem;font-weight:800;color:var(--ok);line-height:1.5}
 .ex{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
 .opt{text-align:left;width:100%}
@@ -55,7 +55,7 @@ const app = document.getElementById("app");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const UNITS = [];
 window.addUnit = u => {
-  u.items = u.items.map(a => ({ id: u.test + "/" + u.id + "/" + a[0], q: a[1], a: a[2], w: a[3], e: a[4] || "", r: a[5] || "", f: a[6] || "", unit: u }));
+  u.items = u.items.map(a => ({ id: u.test + "/" + u.id + "/" + a[0], q: a[1], a: a[2], w: a[3], e: a[4] || "", r: a[5] || "", f: a[6] || "", s: a[7] || "", unit: u }));
   UNITS.push(u);
 };
 
@@ -93,7 +93,16 @@ function grade(q, ok) {
   db.rec[q.id] = r; save();
 }
 const on = (id, f) => { const e = document.getElementById(id); if (e) e.onclick = f; };
-const show = h => { app.innerHTML = h; scrollTo(0, 0); };
+// 英文の読み上げ(端末の音声を使う)
+const canSay = "speechSynthesis" in window;
+function say(text) {
+  if (!canSay) return;
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = "en-US"; u.rate = 0.85;
+  const v = speechSynthesis.getVoices().find(x => /^en[-_]US/i.test(x.lang)); if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+const show = h => { if (canSay) speechSynthesis.cancel(); app.innerHTML = h; scrollTo(0, 0); };
 const warn = () => saveOK ? "" : `<p class="verdict ng">学習記録を保存できません。プライベートブラウズを使っていないか確認してください。</p>`;
 
 function home() {
@@ -133,7 +142,7 @@ function ask() {
   const q = ses.qs[ses.i]; if (!q) return result();
   const retry = ses.i >= ses.total;
   const head = `<header><span class="sub">${retry ? "もう一度" : `${ses.i + 1} / ${ses.total}`}・${esc(q.unit.name)}</span><button id="quit">やめる</button></header>
-    <div class="card"><div class="q">${esc(q.q)}</div>${q.f}</div>`;
+    <div class="card"><div class="q">${esc(q.q)}</div>${q.f}${q.s ? (canSay ? `<button class="say" id="say">▶ 英語を聞く(何度でも)</button>` : `<p class="say sub">この端末では音声を再生できません。</p>`) : ""}</div>`;
   if (db.mode === "choice" && q.w) {
     const ops = shuffle([q.a, ...q.w]);
     show(head + `<div class="stack">${ops.map((o, i) => `<button class="opt" data-i="${i}">${esc(o)}</button>`).join("")}</div><div id="fb"></div>`);
@@ -153,9 +162,9 @@ function ask() {
       document.getElementById("ok").scrollIntoView({ block: "nearest" });
     });
   }
-  on("quit", home);
+  on("quit", home); on("say", () => say(q.s));
 }
-const answer = q => `<div class="ans">${esc(q.a)}</div>${q.r ? `<div class="sub">${esc(q.r)}</div>` : ""}${q.e ? `<div class="ex">${esc(q.e)}</div>` : ""}`;
+const answer = q => `<div class="ans">${esc(q.a)}</div>${q.r ? `<div class="sub">${esc(q.r)}</div>` : ""}${q.s ? `<div class="ex">${esc(q.s)}</div>` : ""}${q.e ? `<div class="ex">${esc(q.e)}</div>` : ""}`;
 function mark(q, ok, retry) {
   if (!retry) { grade(q, ok); if (ok) ses.ok++; else ses.miss.push(q); }
   if (!ok) ses.qs.push(q);   // まちがえた問題は、できるまで最後にもう一度出す
@@ -178,7 +187,7 @@ function settings() {
   <textarea id="io" aria-label="学習記録の文字"></textarea>
   <div class="two"><button id="exp">書き出す</button><button id="imp">読み込む</button></div><p id="msg" class="sub" role="status"></p>
   <h2>問題と答えの一覧(内容の確認用)</h2>
-  ${units().map(u => `<details><summary>${esc(u.name)}(${u.items.length}問)</summary><ol>${u.items.map(q => `<li value="${q.id.split("/")[2]}">${esc(q.q)}${q.f}<br><b>${esc(q.a)}</b>${q.r ? ` <span class="sub">${esc(q.r)}</span>` : ""}${q.w ? `<br><span class="sub">4択の他の選択肢:${q.w.map(esc).join(" / ")}</span>` : ""}${q.e ? `<br><span class="sub">${esc(q.e)}</span>` : ""}</li>`).join("")}</ol></details>`).join("")}`);
+  ${units().map(u => `<details><summary>${esc(u.name)}(${u.items.length}問)</summary><ol>${u.items.map(q => `<li value="${q.id.split("/")[2]}">${esc(q.q)}${q.f}${q.s ? `<br>音声:${esc(q.s)}` : ""}<br><b>${esc(q.a)}</b>${q.r ? ` <span class="sub">${esc(q.r)}</span>` : ""}${q.w ? `<br><span class="sub">4択の他の選択肢:${q.w.map(esc).join(" / ")}</span>` : ""}${q.e ? `<br><span class="sub">${esc(q.e)}</span>` : ""}</li>`).join("")}</ol></details>`).join("")}`);
   on("back", home);
   app.querySelectorAll("[data-k]").forEach(c => c.onchange = () => { if (c.checked) delete db.off[c.dataset.k]; else db.off[c.dataset.k] = 1; save(); });
   const io = document.getElementById("io"), msg = document.getElementById("msg");
